@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>High Limit Blackjack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Marcellus&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: first-person seat at a casino table. Dealer across the felt, your suit sleeves on the rail, chips and actions on the leather armrest. Single visual world, dark only. */
+:root{
+  --night:#0b0a0d;
+  --felt:#0f5a3c;
+  --felt-deep:#072a1c;
+  --leather:#4a1418;
+  --brass:#c9a45c;
+  --ivory:#f3ead7;
+  --good:#7fd69a;
+  --bad:#f08a7c;
+  --display:"Marcellus","Palatino Linotype",Georgia,serif;
+  --body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cw:clamp(46px,min(12vw,9.5vh),84px);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--night);color:var(--ivory);font-family:var(--body);font-size:15px;line-height:1.35}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--ivory);outline-offset:2px}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:8px 16px;background:#100d10;border-bottom:1px solid #2c2420}
+.brand{font-family:var(--display);font-size:19px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin-right:auto}
+.brand small{display:block;font-family:var(--body);font-size:11px;letter-spacing:.08em;color:#9a8f80;text-transform:none}
+.stat{display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.stat span{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#9a8f80}
+.stat b{font-size:16px;font-weight:700}
+.stat.big b{font-size:21px;color:var(--brass)}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.ghost{background:none;border:1px solid #4a4038;border-radius:6px;padding:6px 10px;font-size:12.5px;color:#cfc4b2}
+.ghost:hover{border-color:var(--brass);color:var(--ivory)}
+
+/* stage */
+.stage{position:relative;flex:1;min-height:470px;overflow:hidden}
+#amb{position:absolute;inset:0;width:100%;height:100%}
+.dealer-fig{position:absolute;top:0;left:50%;width:230px;transform:translateX(-50%);filter:brightness(.82)}
+.felt{position:absolute;left:50%;top:106px;width:max(1100px,150%);height:1500px;transform:translateX(-50%);border-radius:50%;
+  background:radial-gradient(ellipse at 50% 9%,#1c7d54 0%,var(--felt) 22%,var(--felt-deep) 52%);
+  border:13px solid var(--leather);box-shadow:0 -8px 40px #000c,inset 0 0 0 2px #c9a45c55,inset 0 30px 80px #0006}
+.play{position:absolute;inset:0;padding:126px 16px 8px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.shoe{position:absolute;top:132px;right:16px;width:108px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#bfe3cf;text-align:right}
+.shoe .track{position:relative;height:9px;margin-top:4px;border-radius:5px;background:#0006;border:1px solid #fff2;overflow:hidden}
+.shoe .fill{position:absolute;inset:0 auto 0 0;background:linear-gradient(#f6f1e4,#cfc7b3);transition:width .3s}
+.shoe .cut{position:absolute;top:-1px;bottom:-1px;width:3px;background:#f5c518}
+.zone{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:calc(var(--cw)*1.4 + 24px)}
+.cards{display:flex;justify-content:center;min-height:calc(var(--cw)*1.4)}
+.card{position:relative;flex:none;width:var(--cw);height:calc(var(--cw)*1.4);border-radius:calc(var(--cw)*.09);background:linear-gradient(160deg,#fff,#efe9dc);
+  color:#17151a;box-shadow:0 3px 8px #0009;font-family:var(--display)}
+.card+.card{margin-left:calc(var(--cw)*-.5)}
+.card.red{color:#b3202a}
+.card b{position:absolute;top:5%;left:9%;font-weight:400;font-size:calc(var(--cw)*.3);line-height:1;text-align:center}
+.card b i{display:block;font-style:normal;font-size:.8em;margin-top:.05em}
+.card span{position:absolute;right:10%;bottom:6%;font-size:calc(var(--cw)*.52);line-height:1}
+.card.back{background:repeating-linear-gradient(45deg,#7c1822 0 5px,#5d1019 5px 10px);border:calc(var(--cw)*.06) solid #f3ead7}
+.card.in{animation:dealin .32s cubic-bezier(.2,.7,.3,1) both}
+.card.flip{animation:flip .4s ease-out both}
+.card.peek{animation:peek .55s ease-in-out}
+@keyframes dealin{from{transform:translate(140px,-160px) rotate(24deg);opacity:0}}
+@keyframes flip{from{transform:rotateY(90deg)}}
+@keyframes peek{50%{transform:translateY(-7px) rotate(-4deg)}}
+.tot{font-size:12.5px;font-weight:700;letter-spacing:.04em;padding:2px 9px;border-radius:10px;background:#0007;font-variant-numeric:tabular-nums;min-height:22px}
+.tot:empty{visibility:hidden}
+.arc{width:min(100%,700px);height:auto;flex:none;margin:-2px 0}
+.arc text{font-family:var(--display);fill:#e3c98b;letter-spacing:.2em}
+.say{font-family:var(--display);font-size:clamp(16px,2.6vw,21px);text-align:center;min-height:1.4em;text-wrap:balance;text-shadow:0 2px 6px #000a;max-width:34ch}
+.pz{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:6px 22px;position:relative;z-index:4}
+.pz.many{--cw:clamp(38px,min(9vw,8vh),62px);gap:6px 12px}
+.hand{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 6px;border-radius:10px;border:1.5px solid transparent}
+.hand.active{border-color:#f3ead7aa;background:#fff1}
+.wager{display:flex;align-items:flex-end;gap:6px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.stack{display:flex;flex-direction:column-reverse}
+.stack i{display:block;width:26px;height:9px;margin-top:-5px;border-radius:50%;border:1px solid #0008;background:var(--c);box-shadow:inset 0 -2px 0 #0005,inset 0 1px 0 #fff5}
+.res{font-size:12px;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:4px;background:#000a}
+.res.win,.res.blackjack{color:var(--good)}.res.lose,.res.bust{color:var(--bad)}.res.blackjack{outline:1px solid var(--brass)}
+.circle{width:calc(var(--cw)*1.7);height:calc(var(--cw)*1.7);border-radius:50%;border:2px solid #e3c98b99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;font-variant-numeric:tabular-nums}
+.circle small{font-size:10px;letter-spacing:.14em;color:#bfe3cf;font-weight:500}
+.arm{position:absolute;bottom:-4px;width:clamp(86px,22vw,250px);pointer-events:none;z-index:3;filter:drop-shadow(0 8px 10px #000a)}
+.arm.l{left:0}.arm.r{right:0;transform:scaleX(-1);transform-origin:50% 100%}
+.arm.r.tap{animation:tap .28s ease-out}
+.arm.r.wave{animation:wave .4s ease-in-out}
+@keyframes tap{40%{transform:scaleX(-1) translate(8px,-12px)}}
+@keyframes wave{30%{transform:scaleX(-1) rotate(5deg)}70%{transform:scaleX(-1) rotate(-4deg)}}
+
+/* rail */
+.rail{display:flex;align-items:center;justify-content:center;gap:12px 28px;flex-wrap:wrap;padding:12px 16px 14px;
+  background:linear-gradient(#5a1a1f,#2c0b0e);border-top:1px solid #7a2c31;box-shadow:inset 0 6px 0 -4px #c9a45c55,inset 0 12px 18px #0006}
+.tray,.acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+.chip{width:54px;height:54px;border-radius:50%;border:5px dashed #fffd;background:var(--c);color:#fff;font-weight:700;font-size:14px;
+  box-shadow:0 3px 0 #0008,0 0 0 2px var(--c),inset 0 0 0 2px #0004;transition:transform .1s}
+.chip:hover:not(:disabled){transform:translateY(-3px)}
+.chip:disabled{opacity:.35}
+.betbox{display:flex;flex-direction:column;min-width:76px;font-variant-numeric:tabular-nums}
+.betbox span{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#d9b9b0}
+.betbox b{font-size:20px}
+.act{min-width:92px;padding:11px 16px;border-radius:8px;border:1px solid #0008;background:linear-gradient(#e2c27c,#b08a43);color:#1d1408;font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:13.5px;box-shadow:0 3px 0 #0007}
+.act:hover:not(:disabled){filter:brightness(1.1)}
+.act:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #0007}
+.act:disabled{opacity:.35}
+.act.alt{background:linear-gradient(#3a3136,#231c20);color:var(--ivory);border-color:#6a5a50}
+.act kbd{font:inherit;font-size:10px;opacity:.6;margin-left:5px}
+[hidden]{display:none!important}
+
+/* out-of-chips dialog */
+.over{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:#000b;padding:16px}
+.over div{max-width:380px;padding:26px 28px;border-radius:12px;background:#17131a;border:1px solid var(--brass);text-align:center}
+.over h2{font-family:var(--display);font-weight:400;font-size:26px;margin:0 0 8px;color:var(--brass)}
+.over p{margin:0 0 18px;color:#cfc4b2}
+@media (max-width:560px){
+  .brand{font-size:16px;flex-basis:100%}
+  .shoe{width:78px;top:124px;right:10px}
+  .act{min-width:74px;padding:10px 10px}
+  .chip{width:48px;height:48px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">The Meridian<small>High limit room · Blackjack · $10 to $500</small></div>
+  <div class="stat big"><span>Chips</span><b id="bank">$1,000</b></div>
+  <div class="stat"><span>Session</span><b id="net">$0</b></div>
+  <div class="stat"><span>Won / lost / push</span><b id="rec">0 / 0 / 0</b></div>
+  <button class="ghost" id="mute" type="button">Sound on</button>
+  <button class="ghost" id="reset" type="button">New $1,000 buy-in</button>
+</header>
+
+<main class="stage">
+  <canvas id="amb"></canvas>
+  <svg class="dealer-fig" viewBox="0 0 230 150" aria-hidden="true">
+    <path d="M18 150 C18 96 54 78 92 72 L138 72 C176 78 212 96 212 150Z" fill="#16141a"/>
+    <path d="M92 72 L115 124 L138 72 L128 66 L102 66Z" fill="#efe9dc"/>
+    <path d="M70 150 L96 80 L115 128 L134 80 L160 150Z" fill="#231f28"/>
+    <path d="M115 84 l-17 -9 v18z M115 84 l17 -9 v18z" fill="#7c1822"/><circle cx="115" cy="84" r="4" fill="#5d1019"/>
+    <rect x="103" y="50" width="24" height="22" rx="8" fill="#b98f72"/>
+    <ellipse cx="115" cy="34" rx="24" ry="28" fill="#c79d80"/>
+    <path d="M91 30 C91 -3 139 -3 139 30 C131 13 99 13 91 30Z" fill="#221a17"/>
+  </svg>
+  <div class="felt"></div>
+  <div class="shoe" aria-live="off"><span id="shoeTxt">Shoe 311</span><div class="track"><div class="fill" id="shoeFill"></div><div class="cut" id="shoeCut"></div></div></div>
+
+  <div class="play">
+    <div class="zone"><div class="cards" id="dc"></div><div class="tot" id="dt"></div></div>
+    <svg class="arc" viewBox="0 0 700 86" aria-hidden="true">
+      <path id="a1" d="M24 12 Q350 76 676 12" fill="none"/><path id="a2" d="M70 38 Q350 92 630 38" fill="none"/>
+      <text font-size="21"><textPath href="#a1" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text>
+      <text font-size="10"><textPath href="#a2" startOffset="50%" text-anchor="middle">DEALER MUST DRAW TO 16 AND STAND ON ALL 17s  ·  INSURANCE PAYS 2 TO 1</textPath></text>
+    </svg>
+    <div class="say" id="say" aria-live="polite">Good evening, sir. Place your bet.</div>
+    <div class="zone pz" id="pz"></div>
+  </div>
+
+  <svg class="arm l" viewBox="0 0 300 200" aria-hidden="true"><use href="#armShape"/></svg>
+  <svg class="arm r" id="armR" viewBox="0 0 300 200" aria-hidden="true"><use href="#armShape"/></svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <pattern id="pin" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(-20)"><rect width="13" height="13" fill="#161c2e"/><rect width="1.1" height="13" fill="#3a4666"/></pattern>
+    <g id="armShape">
+      <path d="M-10 204 L-10 96 C40 70 110 52 176 44 L196 100 C140 116 96 150 70 204Z" fill="url(#pin)"/>
+      <path d="M-10 96 C40 70 110 52 176 44" fill="none" stroke="#4a5880" stroke-width="1.5" opacity=".6"/>
+      <circle cx="152" cy="97" r="3.2" fill="#0b0e18"/><circle cx="138" cy="103" r="3.2" fill="#0b0e18"/><circle cx="124" cy="110" r="3.2" fill="#0b0e18"/>
+      <path d="M174 42 L204 38 L224 94 L196 102Z" fill="#f4f1ea"/><path d="M196 102 L224 94" stroke="#cfc9bb" stroke-width="2"/>
+      <circle cx="209" cy="80" r="4.6" fill="#c9a45c" stroke="#8a6c2e"/>
+      <path d="M222 42 C236 22 258 22 266 35 C258 42 240 44 228 50Z" fill="#cf9f7e"/>
+      <path d="M204 40 C232 30 262 34 284 46 C298 54 296 72 286 82 C272 96 244 100 224 94Z" fill="#d9a987"/>
+      <path d="M262 52 l23 5 M260 64 l27 2 M257 76 l25 -1" stroke="#b98562" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </g>
+  </defs></svg>
+
+  <div class="over" id="over" hidden><div>
+    <h2>You're out of chips</h2>
+    <p id="overTxt">The house took the stack this time.</p>
+    <button class="act" id="rebuy" type="button">Buy in for $1,000</button>
+  </div></div>
+</main>
+
+<footer class="rail">
+  <div class="tray" id="betSet">
+    <button class="chip" type="button" data-v="5" style="--c:#b3202a">5</button>
+    <button class="chip" type="button" data-v="25" style="--c:#1d7a46">25</button>
+    <button class="chip" type="button" data-v="100" style="--c:#1b1a1f">100</button>
+    <button class="chip" type="button" data-v="500" style="--c:#5b2a86">500</button>
+    <div class="betbox"><span>Your bet</span><b id="betAmt">$25</b></div>
+    <button class="act alt" id="clear" type="button">Clear</button>
+    <button class="act" id="deal" type="button">Deal<kbd>Enter</kbd></button>
+  </div>
+  <div class="acts" id="playSet" hidden>
+    <button class="act" id="hit" type="button">Hit<kbd>H</kbd></button>
+    <button class="act" id="stand" type="button">Stand<kbd>S</kbd></button>
+    <button class="act" id="dbl" type="button">Double<kbd>D</kbd></button>
+    <button class="act" id="split" type="button">Split<kbd>P</kbd></button>
+    <button class="act alt" id="book" type="button">Ask the book</button>
+  </div>
+  <div class="acts" id="insSet" hidden>
+    <button class="act" id="insY" type="button">Take insurance</button>
+    <button class="act alt" id="insN" type="button">No insurance</button>
+  </div>
+</footer>
+
+<script>
+/*ENGINE-START*/
+// Real casino rules: 6-deck shoe, uniform Fisher-Yates shuffle, cut card with 60-80 cards left,
+// blackjack pays 3:2, dealer stands on all 17s and peeks for blackjack, insurance pays 2:1,
+// double any two cards, double after split, split to 4 hands, split aces get one card each.
+const SUITS=['♠','♥','♦','♣'], RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const cardVal=r=>r==='A'?11:(r==='K'||r==='Q'||r==='J')?10:+r;
+function score(cards){let t=0,a=0;for(const c of cards){t+=cardVal(c.r);if(c.r==='A')a++}while(t>21&&a){t-=10;a--}return{total:t,soft:a>0}}
+const isBJ=cards=>cards.length===2&&score(cards).total===21;
+function cryptoInt(n){const lim=Math.floor(4294967296/n)*n,b=new Uint32Array(1);do{crypto.getRandomValues(b)}while(b[0]>=lim);return b[0]%n}
+
+class Game{
+  constructor(o={}){this.rand=o.rand||cryptoInt;this.decks=6;this.min=10;this.max=500;this.bankroll=o.bankroll??1000;
+    this.phase='bet';this.hands=[];this.dealer=[];this.active=0;this.insurance=0;this.insNet=0;this.shuffle()}
+  shuffle(){const s=[];for(let d=0;d<this.decks;d++)for(const su of SUITS)for(const r of RANKS)s.push({r,s:su});
+    for(let i=s.length-1;i>0;i--){const j=this.rand(i+1);const t=s[i];s[i]=s[j];s[j]=t}
+    this.shoe=s;this.pos=1;this.cut=s.length-(60+this.rand(21))}
+  get cardsLeft(){return this.shoe.length-this.pos}
+  draw(){return this.shoe[this.pos++]}
+  _bank(ev){ev.push({t:'bank',v:this.bankroll})}
+  deal(bet){
+    if(this.phase!=='bet'||bet<this.min||bet>this.max||bet>this.bankroll||bet%5)return[];
+    const ev=[];
+    if(this.pos>=this.cut){this.shuffle();ev.push({t:'shuffle'})}
+    this.bankroll-=bet;this._bank(ev);this.insurance=0;this.insNet=0;
+    const h={cards:[],bet,done:false,split:false,aces:false,result:null,payout:0};
+    this.hands=[h];this.dealer=[];this.active=0;
+    let c=this.draw();h.cards.push(c);ev.push({t:'card',to:'p',hand:0,card:c});
+    c=this.draw();this.dealer.push(c);ev.push({t:'card',to:'d',card:c});
+    c=this.draw();h.cards.push(c);ev.push({t:'card',to:'p',hand:0,card:c});
+    c=this.draw();this.dealer.push(c);ev.push({t:'card',to:'d',card:c,down:true});
+    if(this.dealer[0].r==='A'){this.phase='insurance';ev.push({t:'offer',even:isBJ(h.cards)});return ev}
+    return ev.concat(this._afterInsurance());
+  }
+  insure(take){
+    if(this.phase!=='insurance')return[];
+    const ev=[],amt=this.hands[0].bet/2;
+    if(take&&this.bankroll>=amt){this.bankroll-=amt;this.insurance=amt;this._bank(ev);ev.push({t:'insBet',amt})}
+    return ev.concat(this._afterInsurance());
+  }
+  _afterInsurance(){
+    const ev=[],h=this.hands[0],peek=cardVal(this.dealer[0].r)>=10;
+    if(peek)ev.push({t:'peek'});
+    if(peek&&isBJ(this.dealer)){
+      ev.push({t:'reveal'});
+      if(this.insurance){this.bankroll+=this.insurance*3;this.insNet=this.insurance*2;ev.push({t:'insPay',amt:this.insNet})}
+      if(isBJ(h.cards)){h.result='push';h.payout=h.bet}else{h.result='lose';h.payout=0}
+      h.done=true;return ev.concat(this._finish());
+    }
+    if(this.insurance){this.insNet=-this.insurance;ev.push({t:'insLose',amt:this.insurance})}
+    if(isBJ(h.cards)){h.result='blackjack';h.payout=h.bet*2.5;h.done=true;ev.push({t:'reveal'});return ev.concat(this._finish())}
+    this.phase='player';ev.push({t:'turn',hand:0});return ev;
+  }
+  options(){
+    if(this.phase!=='player')return{};
+    const h=this.hands[this.active],two=h.cards.length===2;
+    return{hit:true,stand:true,double:two&&this.bankroll>=h.bet,
+      split:two&&cardVal(h.cards[0].r)===cardVal(h.cards[1].r)&&this.hands.length<4&&this.bankroll>=h.bet};
+  }
+  hit(){
+    if(!this.options().hit)return[];
+    const ev=[],i=this.active,h=this.hands[i],c=this.draw();h.cards.push(c);ev.push({t:'card',to:'p',hand:i,card:c});
+    const s=score(h.cards).total;
+    if(s>21){h.result='bust';h.done=true;ev.push({t:'bust',hand:i});return ev.concat(this._next())}
+    if(s===21){h.done=true;return ev.concat(this._next())}
+    return ev;
+  }
+  stand(){if(!this.options().stand)return[];this.hands[this.active].done=true;return this._next()}
+  double(){
+    if(!this.options().double)return[];
+    const ev=[],i=this.active,h=this.hands[i];
+    this.bankroll-=h.bet;h.bet*=2;this._bank(ev);ev.push({t:'double',hand:i});
+    const c=this.draw();h.cards.push(c);ev.push({t:'card',to:'p',hand:i,card:c});
+    if(score(h.cards).total>21){h.result='bust';ev.push({t:'bust',hand:i})}
+    h.done=true;return ev.concat(this._next());
+  }
+  split(){
+    if(!this.options().split)return[];
+    const ev=[],i=this.active,h=this.hands[i];
+    this.bankroll-=h.bet;this._bank(ev);
+    const c2=h.cards.pop(),aces=c2.r==='A';
+    const nh={cards:[c2],bet:h.bet,done:false,split:true,aces,result:null,payout:0};
+    h.split=true;h.aces=aces;this.hands.splice(i+1,0,nh);ev.push({t:'split',hand:i});
+    let c=this.draw();h.cards.push(c);ev.push({t:'card',to:'p',hand:i,card:c});
+    if(aces){c=this.draw();nh.cards.push(c);ev.push({t:'card',to:'p',hand:i+1,card:c});h.done=nh.done=true;return ev.concat(this._next())}
+    if(score(h.cards).total===21){h.done=true;return ev.concat(this._next())}
+    ev.push({t:'turn',hand:i});return ev;
+  }
+  _next(){
+    const ev=[];
+    for(;;){
+      const i=this.hands.findIndex(h=>!h.done);if(i<0)break;
+      this.active=i;const h=this.hands[i];
+      if(h.cards.length===1){const c=this.draw();h.cards.push(c);ev.push({t:'card',to:'p',hand:i,card:c});if(score(h.cards).total===21){h.done=true;continue}}
+      ev.push({t:'turn',hand:i});return ev;
+    }
+    ev.push({t:'reveal'});
+    if(this.hands.some(h=>h.result!=='bust'))while(score(this.dealer).total<17){const c=this.draw();this.dealer.push(c);ev.push({t:'card',to:'d',card:c})}
+    const d=score(this.dealer).total;
+    for(const h of this.hands){if(h.result==='bust')continue;const p=score(h.cards).total;
+      if(d>21||p>d){h.result='win';h.payout=h.bet*2}else if(p===d){h.result='push';h.payout=h.bet}else{h.result='lose';h.payout=0}}
+    return ev.concat(this._finish());
+  }
+  _finish(){
+    let net=this.insNet;for(const h of this.hands){this.bankroll+=h.payout;net+=h.payout-h.bet}
+    this.phase='bet';return[{t:'bank',v:this.bankroll},{t:'settle',net}];
+  }
+}
+// Basic strategy for these exact rules (6 decks, dealer stands on soft 17, double after split).
+function advise(hand,up,opt){
+  const u=cardVal(up.r),cs=hand.cards,s=score(cs),t=s.total,dbl=alt=>opt.double?'double':alt;
+  if(opt.split){const v=cardVal(cs[0].r);
+    if(v===11||v===8||(v===9&&u<=9&&u!==7)||(v===7&&u<=7)||(v===6&&u<=6)||(v===4&&(u===5||u===6))||(v<=3&&u<=7))return'split'}
+  if(s.soft){
+    if(t>=19)return'stand';
+    if(t===18)return u>=3&&u<=6?dbl('stand'):u<=8?'stand':'hit';
+    if(t===17)return u>=3&&u<=6?dbl('hit'):'hit';
+    if(t>=15)return u>=4&&u<=6?dbl('hit'):'hit';
+    if(t>=13)return u>=5&&u<=6?dbl('hit'):'hit';
+    return'hit';
+  }
+  if(t>=17)return'stand';
+  if(t>=13)return u<=6?'stand':'hit';
+  if(t===12)return u>=4&&u<=6?'stand':'hit';
+  if(t===11)return u<=10?dbl('hit'):'hit';
+  if(t===10)return u<=9?dbl('hit'):'hit';
+  if(t===9)return u>=3&&u<=6?dbl('hit'):'hit';
+  return'hit';
+}
+/*ENGINE-END*/
+
+// ---------- table UI ----------
+const $=id=>document.getElementById(id),KEY='meridian-blackjack-v1',BUYIN=1000;
+const fmt=n=>(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',Number.isInteger(n)?{}:{minimumFractionDigits:2,maximumFractionDigits:2});
+const wait=ms=>new Promise(r=>setTimeout(r,matchMedia('(prefers-reduced-motion:reduce)').matches?ms/3:ms));
+const CHIPC={500:'#5b2a86',100:'#1b1a1f',25:'#1d7a46',5:'#b3202a'};
+let game=new Game(),bet=25,busy=false,muted=false,stats={won:0,lost:0,push:0,buyins:1};
+let v={hands:[],dealer:[],active:-1,left:game.cardsLeft,shown:game.bankroll};
+
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s.bankroll==='number'){game.bankroll=v.shown=s.bankroll;stats=Object.assign(stats,s.stats);bet=s.bet||25;muted=!!s.muted}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({bankroll:game.bankroll,stats,bet,muted}))}catch(e){}}
+
+// small synthesized table sounds
+let actx;
+function snd(kind){
+  if(muted)return;
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
+    const t=actx.currentTime,g=actx.createGain();g.connect(actx.destination);
+    if(kind==='card'){const n=actx.sampleRate*.07,b=actx.createBuffer(1,n,actx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+      const s=actx.createBufferSource(),f=actx.createBiquadFilter();f.type='highpass';f.frequency.value=2200;s.buffer=b;s.connect(f);f.connect(g);g.gain.value=.22;s.start(t)}
+    else{const fs=kind==='chip'?[2400,3300]:kind==='win'?[660,880,1320]:[220,165];
+      fs.forEach((fq,i)=>{const o=actx.createOscillator();o.type=kind==='chip'?'triangle':'sine';o.frequency.value=fq;o.connect(g);const st=t+i*(kind==='chip'?.03:.11);o.start(st);o.stop(st+(kind==='chip'?.04:.16))});
+      g.gain.setValueAtTime(kind==='chip'?.12:.09,t);g.gain.exponentialRampToValueAtTime(.001,t+(kind==='chip'?.12:.5))}
+  }catch(e){}
+}
+
+function chipStack(amount){let out='',n=0,a=amount;for(const d of[500,100,25,5])while(a>=d&&n<8){out+=`<i style="--c:${CHIPC[d]}"></i>`;a-=d;n++}return`<span class="stack">${out}</span>`}
+function cardHTML(c){
+  const cls=c.anim?' '+c.anim:'';c.anim='';
+  if(c.down)return`<div class="card back${cls}"></div>`;
+  const red=c.s==='♥'||c.s==='♦',face='JQK'.includes(c.r);
+  return`<div class="card${red?' red':''}${cls}"><b>${c.r}<i>${c.s}</i></b><span>${face?c.r:c.s}</span></div>`;
+}
+const label=cs=>{const s=score(cs);return isBJ(cs)?'Blackjack':(s.soft&&s.total<21?'Soft ':'')+s.total};
+const RES={blackjack:'Blackjack',win:'Win',push:'Push',lose:'Lose',bust:'Bust'};
+function render(){
+  $('dc').innerHTML=v.dealer.map(cardHTML).join('');
+  const up=v.dealer.filter(c=>!c.down);
+  $('dt').textContent=up.length?(up.length<v.dealer.length?'Showing '+score(up).total:'Dealer '+label(up)):'';
+  const pz=$('pz');pz.classList.toggle('many',v.hands.length>2);
+  if(!v.hands.length){pz.innerHTML=`<div class="circle">${bet?chipStack(bet)+fmt(bet):'<small>PLACE BET</small>'}</div>`}
+  else pz.innerHTML=v.hands.map((h,i)=>{
+    const net=h.result?h.payout-h.bet:0;
+    return`<div class="hand${i===v.active?' active':''}"><div class="cards">${h.cards.map(cardHTML).join('')}</div>
+      <div class="tot">${h.cards.length?label(h.split&&isBJ(h.cards)?[...h.cards,{r:'0'}]:h.cards).replace('NaN','21'):''}</div>
+      ${h.result?`<div class="res ${h.result}">${RES[h.result]}${net?' '+(net>0?'+':'')+fmt(net):''}</div>`:`<div class="wager">${chipStack(h.bet)}${fmt(h.bet)}</div>`}</div>`}).join('');
+  const total=game.shoe.length;$('shoeTxt').textContent='Shoe '+v.left;$('shoeFill').style.width=(v.left/total*100)+'%';$('shoeCut').style.left=((total-game.cut)/total*100)+'%';
+  $('bank').textContent=fmt(v.shown);
+  const net=v.shown-BUYIN*stats.buyins,ne=$('net');ne.textContent=(net>0?'+':'')+fmt(net);ne.className=net>0?'pos':net<0?'neg':'';
+  $('rec').textContent=`${stats.won} / ${stats.lost} / ${stats.push}`;
+}
+function controls(){
+  const ph=game.phase;
+  $('betSet').hidden=ph!=='bet';$('playSet').hidden=ph!=='player';$('insSet').hidden=ph!=='insurance';
+  if(ph==='bet'){
+    const cap=Math.min(game.max,Math.floor(game.bankroll/5)*5);if(bet>cap)bet=cap;
+    document.querySelectorAll('.chip').forEach(b=>b.disabled=busy||bet+ +b.dataset.v>cap);
+    $('betAmt').textContent=fmt(bet);$('clear').disabled=busy||!bet;$('deal').disabled=busy||bet<game.min;
+    $('over').hidden=busy||game.bankroll>=game.min;
+    if(!$('over').hidden)$('overTxt').textContent=`You played ${stats.won+stats.lost+stats.push} hands this session. The cashier can set you up with another $1,000.`;
+  }else if(ph==='player'){
+    const o=game.options();$('hit').disabled=$('stand').disabled=$('book').disabled=busy;$('dbl').disabled=busy||!o.double;$('split').disabled=busy||!o.split;
+  }else{$('insY').disabled=busy||game.bankroll<game.hands[0].bet/2;$('insN').disabled=busy}
+  $('mute').textContent=muted?'Sound off':'Sound on';
+}
+const say=t=>{$('say').textContent=t};
+function arm(cls){const a=$('armR');a.classList.remove('tap','wave');void a.getBoundingClientRect();a.classList.add(cls)}
+
+async function step(e){
+  switch(e.t){
+    case'shuffle':v.left=game.shoe.length-1;say('Cut card is out. Shuffling a fresh six-deck shoe.');render();await wait(1100);break;
+    case'bank':v.shown=e.v;render();break;
+    case'card':{const c={r:e.card.r,s:e.card.s,down:!!e.down,anim:'in'};(e.to==='d'?v.dealer:v.hands[e.hand].cards).push(c);v.left--;snd('card');render();await wait(380);break}
+    case'offer':say(e.even?'You have blackjack against my ace. Even money?':'Insurance?');break;
+    case'insBet':say(`Insurance, ${fmt(e.amt)}.`);snd('chip');await wait(500);break;
+    case'peek':{const el=$('dc').children[1];if(el)el.classList.add('peek');await wait(650);break}
+    case'reveal':{const h=v.dealer[1];if(h&&h.down){h.down=false;h.anim='flip';snd('card');render();await wait(520)}break}
+    case'insPay':say(`Dealer has blackjack. Insurance pays ${fmt(e.amt)}.`);await wait(900);break;
+    case'insLose':say('No blackjack. Insurance loses.');await wait(800);break;
+    case'split':{const h=v.hands[e.hand],c=h.cards.pop();h.split=true;v.hands.splice(e.hand+1,0,{cards:[c],bet:h.bet,split:true});snd('chip');render();await wait(300);break}
+    case'double':v.hands[e.hand].bet*=2;snd('chip');render();await wait(250);break;
+    case'bust':v.hands[e.hand].result='bust';v.hands[e.hand].payout=0;say('Too many.');render();await wait(500);break;
+    case'turn':v.active=e.hand;say(v.hands.length>1?`Hand ${e.hand+1} of ${v.hands.length}. Your move.`:'Your move.');render();break;
+    case'settle':{
+      v.active=-1;v.hands.forEach((h,i)=>{const g=game.hands[i];h.result=g.result;h.payout=g.payout;h.bet=g.bet;
+        if(g.result==='win'||g.result==='blackjack')stats.won++;else if(g.result==='push')stats.push++;else stats.lost++});
+      const d=score(game.dealer).total,allBust=game.hands.every(h=>h.result==='bust');
+      const lead=isBJ(game.dealer)?'Dealer has blackjack.':game.hands[0].result==='blackjack'?'Blackjack! Pays three to two.':allBust?'Bust.':d>21?`Dealer busts with ${d}.`:`Dealer has ${d}.`;
+      say(`${lead} ${e.net>0?'You win '+fmt(e.net)+'.':e.net<0?'You lose '+fmt(-e.net)+'.':'Push.'}`);
+      snd(e.net>0?'win':e.net<0?'lose':'chip');render();break}
+  }
+}
+async function run(evs){if(!evs.length)return;busy=true;controls();for(const e of evs)await step(e);busy=false;controls();save()}
+
+function addChip(val){if(busy||game.phase!=='bet')return;if(v.hands.length){v.hands=[];v.dealer=[]}bet+=val;snd('chip');controls();render()}
+function deal(){
+  if(busy||game.phase!=='bet'||bet<game.min)return;
+  v.hands=[{cards:[],bet}];v.dealer=[];v.active=-1;say('Cards are out.');
+  const evs=game.deal(bet);save();run(evs);
+}
+function act(name){
+  if(busy||game.phase!=='player'||!game.options()[name])return;
+  arm(name==='stand'?'wave':'tap');run(game[name]());
+}
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>addChip(+b.dataset.v)));
+$('clear').addEventListener('click',()=>{if(busy)return;bet=0;v.hands=[];v.dealer=[];say('Place your bet.');controls();render()});
+$('deal').addEventListener('click',deal);
+for(const n of['hit','stand','split'])$(n).addEventListener('click',()=>act(n));
+$('dbl').addEventListener('click',()=>act('double'));
+$('insY').addEventListener('click',()=>{if(!busy)run(game.insure(true))});
+$('insN').addEventListener('click',()=>{if(!busy)run(game.insure(false))});
+$('book').addEventListener('click',()=>{
+  if(game.phase!=='player'||busy)return;
+  const a=advise(game.hands[game.active],game.dealer[0],game.options());
+  say(`The book says ${({hit:'hit',stand:'stand',double:'double down',split:'split'})[a]}.`);
+});
+$('mute').addEventListener('click',()=>{muted=!muted;controls();save()});
+function buyIn(){game=new Game();stats={won:0,lost:0,push:0,buyins:1};bet=25;v={hands:[],dealer:[],active:-1,left:game.cardsLeft,shown:game.bankroll};say('Fresh stack, fresh shoe. Place your bet.');controls();render();save()}
+$('rebuy').addEventListener('click',buyIn);
+let armed=0;
+$('reset').addEventListener('click',e=>{
+  if(busy||game.phase!=='bet')return;
+  if(Date.now()-armed<4000){armed=0;e.target.textContent='New $1,000 buy-in';buyIn()}
+  else{armed=Date.now();e.target.textContent='Click again to reset';setTimeout(()=>{if(armed){armed=0;e.target.textContent='New $1,000 buy-in'}},4000)}
+});
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key.toLowerCase();
+  if(k==='enter'&&game.phase==='bet'&&e.target.tagName!=='BUTTON')deal();
+  else if(k==='h')act('hit');else if(k==='s')act('stand');else if(k==='d')act('double');else if(k==='p')act('split');
+});
+
+// casino floor behind the dealer: soft out-of-focus lights
+function ambience(){
+  const c=$('amb'),w=c.width=c.clientWidth,h=c.height=c.clientHeight,x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#1a1016');g.addColorStop(.35,'#0d0a0e');g.addColorStop(1,'#060507');x.fillStyle=g;x.fillRect(0,0,w,h);
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const cols=['#f5c56b','#f08a5c','#d9443f','#f3e2b0','#58b8c9','#f5c56b'];
+  for(let i=0;i<70;i++){const px=rnd()*w,py=rnd()*180,r=6+rnd()*26;x.globalAlpha=.05+rnd()*.14;x.fillStyle=cols[i%cols.length];x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+  x.globalAlpha=1;
+}
+addEventListener('resize',ambience);
+ambience();controls();render();
+</script>
+</body>
+</html>
